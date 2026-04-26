@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Together Forever v9.0 - Bio-Logic</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap');
+        
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Orbitron', sans-serif; cursor: pointer; color: #fff; }
+        canvas { display: block; filter: contrast(1.1) brightness(1.1); }
+
+        #ui {
+            position: absolute; bottom: 8%; width: 100%; text-align: center;
+            pointer-events: none; z-index: 100;
+        }
+
+        h1 {
+            font-size: 32px; font-weight: 900; letter-spacing: 7px; text-transform: uppercase;
+            background: linear-gradient(90deg, #ff0055, #00ffff, #ff0055);
+            background-size: 200% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 10px rgba(0, 255, 255, 0.7));
+            animation: text-flow 5s linear infinite;
+        }
+
+        #hint {
+            position: absolute; top: 20px; width: 100%; text-align: center;
+            font-size: 10px; opacity: 0.5; letter-spacing: 2px;
+        }
+
+        @keyframes text-flow { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+    </style>
+</head>
+<body>
+
+    <div id="hint">Кликни, чтобы зажечь жизнь и звук</div>
+    <div id="ui">
+        <h1>ВМЕСТЕ И НАВСЕГДА</h1>
+    </div>
+
+    <canvas id="c"></canvas>
+
+    <script>
+        const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+        let w, h, frame = 0, particles = [], electricSparks = [], soulParticles = [];
+        let mouse = {x: 0, y: 0}, offset = {x: 0, y: 0};
+        
+        // BIO-LOGIC: Audio & Pulse settings
+        let audioCtx, beatCount = 0, isAlive = false;
+        const BEAT_INTERVAL = 60; // Кадров между парами ударов (тук-ТУК)
+
+        function init() {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+            particles = []; electricSparks = []; soulParticles = [];
+            
+            for(let i=0; i<120; i++) {
+                particles.push({
+                    x: Math.random() * w * 2 - w, y: Math.random() * h * 2 - h, z: Math.random() * w,
+                    s: Math.random() * 1.5, c: Math.random() > 0.5 ? '#ff0044' : '#00ffff'
+                });
+            }
+        }
+
+        // --- WEB AUDIO API: Heartbeat Synthesizer ---
+        function playHeartSound() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            
+            // "Тук" (малый удар)
+            const osc1 = audioCtx.createOscillator();
+            const gain1 = audioCtx.createGain();
+            osc1.type = 'sine'; osc1.frequency.setValueAtTime(60, now);
+            gain1.gain.setValueAtTime(0, now); gain1.gain.linearRampToValueAtTime(0.3, now + 0.01); gain1.gain.linearRampToValueAtTime(0, now + 0.1);
+            osc1.connect(gain1); gain1.connect(audioCtx.destination); osc1.start(); osc1.stop(now + 0.11);
+
+            // "ТУК" (сильный удар спустя 200мс)
+            const osc2 = audioCtx.createOscillator();
+            const gain2 = audioCtx.createGain();
+            osc2.type = 'sine'; osc2.frequency.setValueAtTime(50, now + 0.2);
+            gain2.gain.setValueAtTime(0, now + 0.2); gain2.gain.linearRampToValueAtTime(0.5, now + 0.21); gain2.gain.linearRampToValueAtTime(0, now + 0.35);
+            osc2.connect(gain2); gain2.connect(audioCtx.destination); osc2.start(now + 0.2); osc2.stop(now + 0.36);
+        }
+
+        function getHeart(a, size) {
+            return {
+                x: 16 * Math.pow(Math.sin(a), 3) * size,
+                y: -(13 * Math.cos(a) - 5 * Math.cos(2*a) - 2 * Math.cos(3*a) - Math.cos(4*a)) * size
+            };
+        }
+
+        function draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; ctx.fillRect(0, 0, w, h);
+            frame++;
+
+            offset.x += (mouse.x - offset.x) * 0.03;
+            offset.y += (mouse.y - offset.y) * 0.03;
+
+            // BIO-LOGIC: Живая пульсация (тук-ТУК)
+            beatCount++;
+            let currentHeartPulse = 0;
+            let currentElectricIntensity = 1;
+
+            if (isAlive) {
+                if (beatCount % BEAT_INTERVAL === 0) {
+                    playHeartSound(); // Запускаем звук тук-ТУК
+                    currentHeartPulse = 1.5; // "Тук" всплеск
+                    currentElectricIntensity = 2;
+                } else if (beatCount % BEAT_INTERVAL === 12) { // 200мс спустя на 60fps
+                    currentHeartPulse = 3; // "ТУК" всплеск (сильнее)
+                    currentElectricIntensity = 4;
+                    // Выброс частиц души на сильном ударе
+                    for(let i=0; i<10; i++) soulParticles.push(createSoulParticle());
+                } else {
+                    currentHeartPulse = Math.sin(frame * 0.05) * 0.3; // Обычное дыхание
+                }
+            } else {
+                currentHeartPulse = Math.sin(frame * 0.03) * 0.3;
+            }
+
+            // 1. Небулы на фоне
+            ctx.shadowBlur = 0;
+            let n1 = ctx.createRadialGradient(w/2 + offset.x*0.05, h/2 + offset.y*0.05, 0, w/2, h/2, 500);
+            n1.addColorStop(0, 'rgba(255, 0, 60, 0.05)'); n1.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = n1; ctx.fillRect(0, 0, w, h);
+
+            let n2 = ctx.createRadialGradient(w/2 - offset.x*0.05, h/2 - offset.y*0.05, 0, w/2, h/2, 500);
+            n2.addColorStop(0, 'rgba(0, 200, 255, 0.05)'); n2.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = n2; ctx.fillRect(0, 0, w, h);
+
+            // 2. Космические частицы
+            particles.forEach(p => {
+                p.z -= 1.5; if(p.z <= 0) p.z = w;
+                let f = 300 / p.z, px = p.x * f + w/2 + offset.x*0.1, py = p.y * f + h/2 + offset.y*0.1;
+                ctx.fillStyle = `rgba(${p.c === '#ff0044' ? '255,0,68' : '0,255,255'}, ${0.1 + f})`;
+                ctx.beginPath(); ctx.arc(px, py, p.s, 0, 7); ctx.fill();
+            });
+
+            ctx.save();
+            ctx.translate(w/2 + offset.x*0.2, h/2 - 50 + offset.y*0.2);
+
+            // 3. Внутреннее плазменное марево
+            ctx.shadowBlur = isAlive ? 30 : 15;
+            ctx.shadowColor = 'rgba(255, 0, 80, 0.3)';
+            let glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 220 + currentHeartPulse * 10);
+            glow.addColorStop(0, 'rgba(255, 10, 80, 0.3)');
+            glow.addColorStop(0.6, 'rgba(0, 150, 255, 0.15)');
+            glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, 300, 0, 7); ctx.fill();
+
+            // 4. ТЕЛО СЕРДЦА (Кристалл)
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            const heartSize = 13 + currentHeartPulse; // Пульсация
+            for(let a=0; a<Math.PI*2; a+=0.01) {
+                let p = getHeart(a, heartSize);
+                if(a === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+            }
+            ctx.closePath();
+            
+            let hGrd = ctx.createLinearGradient(-150, -150, 150, 150);
+            hGrd.addColorStop(0, 'rgba(255, 0, 60, 0.6)');
+            hGrd.addColorStop(0.5, 'rgba(200, 0, 255, 0.4)');
+            hGrd.addColorStop(1, 'rgba(0, 200, 255, 0.6)');
+            ctx.fillStyle = hGrd; ctx.fill();
+
+            // 5. БЛИКИ И ЭЛЕКТРИЧЕСТВО (Синхронизировано с "ТУК")
+            ctx.shadowBlur = 10 * currentElectricIntensity;
+            ctx.lineWidth = 1 + currentElectricIntensity * 0.2;
+            for(let i=0; i<3; i++) {
+                ctx.beginPath();
+                ctx.strokeStyle = i%2 === 0 ? '#ff88aa' : '#88ffff';
+                ctx.shadowColor = ctx.strokeStyle;
+                for(let a=0; a<Math.PI*2; a+=0.15) {
+                    let p = getHeart(a, heartSize + (Math.random()-0.5) * currentElectricIntensity);
+                    if(a === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+                }
+                ctx.closePath(); ctx.stroke();
+            }
+
+            // 6. ЧАСТИЦЫ ДУШИ
+            soulParticles.forEach((p, i) => {
+                p.y -= p.v; p.o -= 0.005; p.x += (Math.random()-0.5);
+                if(p.o <= 0) soulParticles.splice(i, 1);
+                ctx.fillStyle = `rgba(255, 200, 100, ${p.o})`; ctx.shadowBlur = 15; ctx.shadowColor = '#ffaa00';
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 7); ctx.fill();
+            });
+
+            ctx.restore();
+            requestAnimationFrame(draw);
+        }
+
+        function createSoulParticle() {
+            return {
+                x: (Math.random()-0.5)*30, y: (Math.random()-0.5)*30,
+                v: Math.random()*0.8 + 0.4, s: Math.random()*2.5, o: 1
+            };
+        }
+
+        window.addEventListener('mousemove', e => { mouse.x = e.clientX - w/2; mouse.y = e.clientY - h/2; });
+        window.addEventListener('click', () => {
+            if (!isAlive) {
+                isAlive = true;
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                document.getElementById('hint').style.opacity = 0;
+            }
+        });
+        window.addEventListener('resize', init);
+        init(); draw();
+    </script>
+</body>
+</html>
